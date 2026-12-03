@@ -36,59 +36,50 @@ import wd_author_linker as L  # noqa: E402
 # ----------------------------------------------------------------------------
 SETTINGS_LAYOUT = [
     ("Identity and keys", [
-        ("CONTACT_EMAIL", "Contact email", "Required. Sent to Crossref/OpenAlex/Wikidata so they can reach you."),
-        ("WIKIDATA_USERNAME", "Wikidata username", "Required. Put in the User-Agent."),
-        ("CROSSREF_PLUS_TOKEN", "Crossref Plus token", "Optional (paid service)."),
-        ("OPENALEX_API_KEY", "OpenAlex API key", "Optional; raises your daily allowance."),
+        ("CONTACT_EMAIL", "Contact email", "Necessary. Crossref and Wikidata use it to contact you."),
+        ("WIKIDATA_USERNAME", "Wikidata username", "Necessary. The program puts it in the User-Agent."),
+        ("CROSSREF_PLUS_TOKEN", "Crossref Plus token", "Optional. This is a paid service."),
     ]),
     ("Files", [
-        ("DB_PATH", "Database file", "All progress and logs. Relative to the program folder."),
-        ("OUTPUT_DIR", "Output folder", "QuickStatements files; reports go in its reports/ subfolder."),
+        ("DB_PATH", "Database file", "Keeps all progress and logs. The path starts at the program folder."),
+        ("OUTPUT_DIR", "Output folder", "Keeps the QuickStatements files. Reports go in its reports/ folder."),
     ]),
     ("QuickStatements output (step 3)", [
         ("QS3_SWITCH_WORKAROUND", "Work around the QS3 switch bug",
-         "Instead of SWITCH_PROPERTY_AND_VALUE (rejected by QS3 for P2093 -> P50), add a new P50 "
-         "statement restating the qualifiers, references and rank, then remove the string by its "
-         "statement ID. The statement ID changes; matches that can't be restated exactly are not "
-         "written."),
-        ("MAX_PAPERS_PER_FILE", "Papers per QS file", "A new file is started after this many papers."),
-        ("EDIT_SUMMARY", "Edit summary", "{orcid} is filled in. Keep it short."),
+         "QS3 does not accept SWITCH_PROPERTY_AND_VALUE from P2093 to P50. With this option, "
+         "the program adds a new P50 statement with the same qualifiers, references and rank. "
+         "Then it removes the string by its statement ID. The statement ID changes. If the "
+         "program cannot copy a statement exactly, it does not write that match."),
+        ("MAX_PAPERS_PER_FILE", "Papers per QS file", "After this number of papers, the program starts a new file."),
+        ("EDIT_SUMMARY", "Edit summary", "The program puts the ORCID in place of {orcid}. Keep the summary short."),
     ]),
     ("Matching rules", [
-        ("REQUIRE_ORDINAL", "Require series ordinal", "Skip strings without a series ordinal (P1545)."),
+        ("REQUIRE_ORDINAL", "Require series ordinal", "Skip strings that have no series ordinal (P1545)."),
         ("REQUIRE_HUMAN", "Author must be human (Q5)", ""),
-        ("USE_OPENALEX_VETO", "OpenAlex veto", "Skip when OpenAlex shows a different ORCID there."),
         ("VERIFY_WITH_QLEVER", "Step 2 reads Wikidata through QLever",
-         "Thousands of papers per query instead of 50 per Wikidata API request. Step 3 always "
-         "reads each paper live from Wikidata before writing."),
-        ("USE_QLEVER_DEV", "Use qlever.dev instead of Wikimedia",
-         "Off: Wikimedia's own QLever service (query-next and query-scholarly-next.wikidata.org), "
-         "under Wikimedia's rate-limit rules. On: the University of Freiburg's qlever.dev, which "
-         "is often overloaded."),
-        ("REQUIRE_AUTHENTICATED_ORCID", "Only authenticated ORCIDs", "Much stricter; far fewer matches."),
-        ("ALLOW_DROPPED_SECOND_SURNAME", "Allow dropped second surname", '"M. Husar" matches "Mateo Husar Garcia".'),
-        ("RECHECK_DAYS", "Re-check after (days)", "Also the minimum gap between two edits to one paper."),
+         "One query gets thousands of papers. The Wikidata API gets 50 for each request. "
+         "Step 3 always reads each paper from Wikidata again before it writes."),
+        ("REQUIRE_AUTHENTICATED_ORCID", "Only authenticated ORCIDs", "Much stricter. You get far fewer matches."),
+        ("ALLOW_DROPPED_SECOND_SURNAME", "Allow dropped second surname", '"J. Smith" matches "John Smith Jones".'),
+        ("RECHECK_DAYS", "Check again after (days)", "Also the minimum time between two edits to one paper."),
     ]),
     ("Politeness (seconds between requests)", [
-        ("CROSSREF_DELAY", "Crossref", "Raised automatically if Crossref asks."),
-        ("OPENALEX_DELAY", "OpenAlex", ""),
+        ("CROSSREF_DELAY", "Crossref", "The program increases this value if Crossref asks."),
         ("WIKIDATA_DELAY", "Wikidata", ""),
-        ("WDQS_DELAY", "Wikidata query service", "Wikimedia's QLever service; one request at a time."),
-        ("QLEVER_DELAY", "qlever.dev", "Only used when qlever.dev is switched on."),
-        ("WIKIDATA_MAXLAG", "Wikidata maxlag", "Wikidata asks bots to wait when its servers lag."),
-        ("SAFETY_FACTOR", "Safety factor", "2 = use half of a service's advertised limit."),
+        ("WDQS_DELAY", "Wikidata query service", "Wikimedia's QLever service. The program sends one request at a time."),
+        ("WIKIDATA_MAXLAG", "Wikidata maxlag", "Wikidata tells bots to wait when its servers are slow."),
+        ("SAFETY_FACTOR", "Safety factor", "2 = use half of the limit that a service gives."),
     ]),
     ("Retries and batch sizes", [
         ("HTTP_TIMEOUT", "Request timeout (s)", ""),
-        ("HTTP_RETRIES", "Retries on errors", ""),
-        ("RATE_LIMIT_RETRIES", "Waits on rate limiting", "When the service gives no wait time: Wikimedia 5, 10, 20, 40... s; others 1, 2, 4, 8, 15... minutes."),
-        ("RECOVER_AFTER", "Speed back up after", "Successful requests in a row before a rate-limit slowdown is halved."),
+        ("HTTP_RETRIES", "Retries after errors", ""),
+        ("RATE_LIMIT_RETRIES", "Waits after rate limits", "If the service gives no wait time: Wikimedia 5, 10, 20, 40... s. Crossref 1, 2, 4, 8, 15... minutes."),
+        ("RECOVER_AFTER", "Speed up again after", "Number of good requests in sequence before the program halves a rate-limit delay."),
         ("CROSSREF_ORCIDS_PER_REQUEST", "ORCIDs per Crossref request", ""),
-        ("CROSSREF_ROWS", "Works per Crossref page", "Starting size; lowered automatically when a page is too large."),
-        ("DUMP_WORKERS", "Processes reading a data file", "0 = automatic (CPU cores minus 1, at most 8)."),
-        ("QLEVER_DOIS_PER_QUERY", "DOIs per query", "Bigger = fewer requests. Wikimedia's service is sent smaller parts automatically (it refuses requests over ~48 kB)."),
+        ("CROSSREF_ROWS", "Works per Crossref page", "Start value. The program decreases it if a page is too large."),
+        ("DUMP_WORKERS", "Processes that read a data file", "0 = automatic (CPU cores minus 1, maximum 8)."),
+        ("QLEVER_DOIS_PER_QUERY", "DOIs per query", "A larger value gives fewer requests. The program divides queries that are too large (more than approximately 48 kB)."),
         ("WIKIDATA_IDS_PER_REQUEST", "Items per Wikidata request", "50 is the maximum for normal accounts."),
-        ("OPENALEX_DOIS_PER_REQUEST", "DOIs per OpenAlex request", ""),
     ]),
 ]
 
@@ -243,11 +234,12 @@ class App(tk.Tk):
         label.bind("<Configure>", lambda e: label.configure(wraplength=max(e.width - margin, 60)))
         return label
 
-    def _step_frame(self, parent, title, text):
+    def _step_frame(self, parent, title, text=""):
         lf = ttk.LabelFrame(parent, text=title, padding=(8, 4, 8, 8))
         lf.columnconfigure(1, weight=1)
-        self._autowrap(ttk.Label(lf, text=text, style="Muted.TLabel", justify="left")).grid(
-            row=0, column=0, columnspan=3, sticky="ew", pady=(0, 6))
+        if text:
+            self._autowrap(ttk.Label(lf, text=text, style="Muted.TLabel", justify="left")).grid(
+                row=0, column=0, columnspan=3, sticky="ew", pady=(0, 6))
         lf.rowconfigure(9, weight=1)     # keeps each step's button at the bottom
         return lf
 
@@ -286,19 +278,14 @@ class App(tk.Tk):
         self._button(setup, "0. Download ORCID list", self.do_refresh).pack(side="left")
         self._autowrap(ttk.Label(
             setup, style="Muted.TLabel",
-            text="Needed before step 1, then every few weeks: every Wikidata item with an "
-                 "ORCID (one large QLever query).")).pack(side="left", fill="x", expand=True,
+            text="Do this before step 1. Do it again every few weeks.")).pack(side="left", fill="x", expand=True,
                                                           padx=8)
 
         steps = ttk.Frame(tab)
         steps.pack(fill="x")
 
         # step 1
-        f1 = self._step_frame(
-            steps, "1. Find candidates (Crossref)",
-            "Asks the Crossref API for the works of the next ORCIDs, or reads a downloaded "
-            "Crossref data file for all of them at once. Each author + DOI found becomes "
-            "a candidate. Nothing is checked yet.")
+        f1 = self._step_frame(steps, "1. Find candidates (Crossref)")
         self.harvest_source = tk.StringVar(value=self.gui.get("harvest_source", "api"))
         ttk.Radiobutton(f1, text="API: ORCIDs", variable=self.harvest_source,
                         value="api").grid(row=1, column=0, sticky="w", pady=2)
@@ -314,28 +301,21 @@ class App(tk.Tk):
         self._button(row, "Browse...", self.choose_dump).grid(row=0, column=1, padx=(4, 0))
         self._autowrap(ttk.Label(
             f1, style="Muted.TLabel", justify="left",
-            text="Crossref's yearly public data file (a folder of .jsonl.gz files). Reading "
-                 "it takes about an hour and can be stopped and resumed. Afterwards the API "
-                 "search skips those ORCIDs until they are due again.")).grid(
+            text="The folder of Crossref's yearly public data file (.jsonl.gz files).")).grid(
             row=3, column=0, columnspan=3, sticky="ew", pady=(2, 0))
         self._button(f1, "Find candidates", self.do_harvest).grid(
             row=10, column=0, columnspan=3, sticky="e", pady=(6, 0))
 
         # step 2
-        f2 = self._step_frame(
-            steps, "2. Verify candidates (Wikidata)",
-            "Checks waiting candidates against the paper and author items (read from QLever in "
-            "bulk) and OpenAlex. Those that pass become verified matches. Writes no commands.")
+        f2 = self._step_frame(steps, "2. Verify candidates (Wikidata)")
         ttk.Label(f2, text="Papers to verify (0 = all)").grid(row=1, column=0, sticky="w", pady=2)
         self._entry(f2, "process_max_papers").grid(row=1, column=1, sticky="w", padx=6)
         self._button(f2, "Verify candidates", self.do_process).grid(
             row=10, column=0, columnspan=3, sticky="e", pady=(6, 0))
 
         # step 3
-        f3 = self._step_frame(
-            steps, "3. Write QuickStatements",
-            "Re-checks the chosen matches live on Wikidata and writes commands for those that "
-            "still pass. Matches now on Wikidata are marked applied.")
+        f3 = self._step_frame(steps, "3. Write QuickStatements",
+                              "Checks the matches on Wikidata again before it writes them.")
         f3.columnconfigure(1, weight=1)
         self.gen_select = tk.StringVar(value=self.gui.get("gen_select", "new"))
         ttk.Radiobutton(f3, text="Not yet written", variable=self.gen_select,
@@ -359,7 +339,7 @@ class App(tk.Tk):
         self._entry(f3, "gen_max_papers", 6).grid(row=5, column=1, sticky="w", padx=(4, 0),
                                                   pady=(4, 0))
         self.gen_check_only = tk.BooleanVar(value=bool(self.gui.get("gen_check_only")))
-        ttk.Checkbutton(f3, text="Re-check only (no file)", variable=self.gen_check_only).grid(
+        ttk.Checkbutton(f3, text="Only check (no file)", variable=self.gen_check_only).grid(
             row=6, column=0, columnspan=3, sticky="w")
         bottom = ttk.Frame(f3)
         bottom.grid(row=10, column=0, columnspan=3, sticky="ew", pady=(6, 0))
@@ -379,8 +359,7 @@ class App(tk.Tk):
             fill="x", pady=(4, 0))
 
         # long run: groups that flow onto more lines when the window is narrow
-        long_ = ttk.LabelFrame(tab, text="Long run: repeats step 1 and/or 2 until a time limit "
-                                         "(never step 3)", padding=(8, 2, 8, 6))
+        long_ = ttk.LabelFrame(tab, text="Long run (steps 1 and 2)", padding=(8, 2, 8, 6))
         long_.pack(fill="x", pady=(6, 0))
         flow = Flow(long_)
         flow.pack(fill="x")
@@ -406,7 +385,7 @@ class App(tk.Tk):
         flow.add(g)
         for key, before, after, width in [
                 ("long_orcids", "ORCIDs per cycle", "", 6),
-                ("long_refresh_days", "Re-download ORCID list if older than", "days", 4),
+                ("long_refresh_days", "Download the ORCID list again after", "days", 4),
                 ("long_outage_wait", "After an outage, wait", "min", 4)]:
             g = ttk.Frame(flow)
             ttk.Label(g, text=before).pack(side="left")
@@ -460,7 +439,7 @@ class App(tk.Tk):
         """Update the counts between the steps, the file list and the style note."""
         self.style_text.set(
             "Style: " + ("QS3 workaround" if self.setting_vars["QS3_SWITCH_WORKAROUND"].get()
-                         else "SWITCH") + " (see Settings)")
+                         else "SWITCH"))
         try:
             db = L.open_db()
             q = lambda sql: db.execute(sql).fetchone()[0]  # noqa: E731
@@ -475,8 +454,8 @@ class App(tk.Tk):
             self.pipeline_text.set(f"(could not read the database: {e})")
             return
         self.pipeline_text.set(
-            f"Waiting for step 2: {pending:,} candidates.   Waiting for step 3: {new:,} "
-            f"matches.   Written, not yet seen on Wikidata: {written:,}.   Applied: {applied:,}.")
+            f"Waiting for step 2: {pending:,}    Waiting for step 3: {new:,}    "
+            f"Written: {written:,}    Applied: {applied:,}")
         self.gen_files = {f"{name}   ({still} of {n} still verified)": name
                           for name, n, still, when in files}
         current = self.gen_file.get()
@@ -599,8 +578,8 @@ class App(tk.Tk):
             var.set(v if isinstance(v, bool) else str(v))
 
     def restore_defaults(self):
-        if messagebox.askyesno("Restore defaults", "Reset every setting to its default?\n"
-                               "(Not saved until you press Save settings.)"):
+        if messagebox.askyesno("Restore defaults", "Set all settings to their default values?\n"
+                               "(Click Save settings to keep them.)"):
             for name, var in self.setting_vars.items():
                 d = L.DEFAULTS[name]
                 var.set(d if isinstance(d, bool) else str(d))
@@ -615,7 +594,7 @@ class App(tk.Tk):
                 except ValueError:
                     bad.append(f"{label} ({group})")
         if bad:
-            raise ValueError("These settings are not valid numbers:\n  " + "\n  ".join(bad))
+            raise ValueError("These settings must be numbers:\n  " + "\n  ".join(bad))
         return out
 
     def collect_gui(self):
@@ -655,8 +634,8 @@ class App(tk.Tk):
 
     def save_settings_clicked(self):
         if self.worker and self.worker.is_alive():
-            messagebox.showinfo("Settings", "Settings can't be changed while a job runs. "
-                                "Stop it first, or save after it finishes.")
+            messagebox.showinfo("Settings", "You cannot change the settings while a job runs. "
+                                "Stop the job, or wait until it is complete.")
             return
         self.save_all(quiet=False)
         self.refresh_overview()
@@ -737,9 +716,9 @@ class App(tk.Tk):
         except L.UserError as e:
             print(f"Problem: {e}")
         except L.StopRequested as e:
-            print(f"Stopped ({e}). Progress so far is saved.")
+            print(f"Stopped ({e}). The program kept the progress.")
         except L.ServiceError as e:
-            print(f"Stopped: {e}\nProgress so far is saved; try again later.")
+            print(f"Stopped: {e}\nThe program kept the progress. Try again later.")
         except Exception:
             print("Unexpected error:\n" + traceback.format_exc())
         finally:
@@ -749,12 +728,12 @@ class App(tk.Tk):
         if self.worker and self.worker.is_alive():
             L.STOP.set()
             self.stop_btn.configure(state="disabled")
-            self.status.set(f"Stopping {self.job_name}... (finishing the current step)")
+            self.status.set(f"Stopping {self.job_name}...")
 
     def do_refresh(self):
         if messagebox.askyesno("Download ORCID list",
-                               "This downloads about 2 million rows from QLever in one query "
-                               "and replaces the current list. Continue?"):
+                               "This downloads approximately 2 million rows and replaces "
+                               "the current list. Do you want to continue?"):
             self.start("Download ORCID list", lambda: L.cmd_refresh_orcids(L.types_ns()))
 
     def choose_dump(self):
@@ -799,8 +778,7 @@ class App(tk.Tk):
         if select == "file":
             name = self.gen_files.get(self.gen_file.get(), "")
             if not name:
-                messagebox.showerror("Input", "Choose the earlier file whose matches should "
-                                              "be written again.")
+                messagebox.showerror("Input", "Select the file to write again.")
                 return
         args = L.types_ns(select=select, file=name, older_than=older, max_papers=n,
                           check_only=self.gen_check_only.get())
@@ -828,7 +806,7 @@ class App(tk.Tk):
         steps = [name for name, var in (("harvest", self.long_find),
                                         ("verify", self.long_verify)) if var.get()]
         if not steps:
-            messagebox.showerror("Input", "Tick at least one step for the long run.")
+            messagebox.showerror("Input", "Select one or more steps for the long run.")
             return
         n = self.int_field("long_orcids", "ORCIDs per cycle", 1)
         rd = self.int_field("long_refresh_days", "Download ORCID list first if older than")
@@ -839,8 +817,8 @@ class App(tk.Tk):
                           steps=steps)
         self.start("Long run", lambda: L.cmd_longrun(args))
         if self.worker and self.worker.is_alive():
-            self.log_line("Keep this computer from sleeping while the long run is going "
-                          "(it pauses while asleep). You can press Stop at any time.")
+            self.log_line("Do not let the computer go to sleep. The long run stops "
+                          "while the computer sleeps.")
 
     def do_stats(self):
         self.start("Stats", lambda: L.cmd_stats(None), needs_config=False)
@@ -922,8 +900,8 @@ class App(tk.Tk):
 
     def on_close(self):
         if self.worker and self.worker.is_alive():
-            if not messagebox.askyesno("Quit", f"{self.job_name} is still running. Stop it and quit?\n"
-                                       "Progress so far is saved."):
+            if not messagebox.askyesno("Quit", f"{self.job_name} is running. Stop it and quit?\n"
+                                       "The program keeps the progress."):
                 return
             L.STOP.set()
             self.worker.join(timeout=5)

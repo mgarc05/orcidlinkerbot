@@ -13,8 +13,7 @@ Approach (author-first). Each step is run separately, when you choose:
                      author position) becomes a "candidate".
   2. verify          "Verify candidates": map DOIs to Wikidata papers (QLever),
                      read the paper and author items (QLever in bulk, or the
-                     Wikidata API),
-                     optionally check OpenAlex for a contradicting ORCID and run
+                     Wikidata API) and run
                      all checks. Candidates that pass become "verified matches".
                      No commands are written.
   3. generate        "Write QuickStatements": re-read the papers live from
@@ -48,13 +47,12 @@ File upload) with "Combine commands" switched ON, so each paper is one edit.
 # CONFIGURATION - edit these
 # ============================================================================
 
-# Required. Used in the User-Agent and for Crossref/OpenAlex "polite pools".
+# Required. Used in the User-Agent and for the Crossref "polite pool".
 CONTACT_EMAIL = "you@example.org"
 WIKIDATA_USERNAME = "YourUsername"
 
 # Optional keys. Leave as "" if you don't have them.
 CROSSREF_PLUS_TOKEN = ""   # Crossref Metadata Plus token (paid; not needed)
-OPENALEX_API_KEY = ""      # OpenAlex API key (raises your daily allowance)
 
 TOOL_NAME = "AuthorStringLinker"
 TOOL_VERSION = "0.1"
@@ -66,10 +64,8 @@ OUTPUT_DIR = "output"                # QuickStatements files; reports go in outp
 
 # Seconds to wait between requests to each service (single-threaded).
 CROSSREF_DELAY = 1.5      # also safe for Crossref's public pool (1 list request/s)
-OPENALEX_DELAY = 0.5
 WIKIDATA_DELAY = 1.0
 WDQS_DELAY = 1.0          # Wikimedia's query service (one request at a time)
-QLEVER_DELAY = 3.0        # qlever.dev, only when USE_QLEVER_DEV is on
 WIKIDATA_MAXLAG = 5          # https://www.mediawiki.org/wiki/Manual:Maxlag_parameter
 HTTP_TIMEOUT = 120
 HTTP_RETRIES = 5
@@ -88,7 +84,6 @@ CROSSREF_ROWS = 1000               # works per page; lowered automatically when
 QLEVER_DOIS_PER_QUERY = 5000      # DOIs or papers per query (~2 s); Wikimedia's service
                                    # gets them in parts small enough for it to accept
 WIKIDATA_IDS_PER_REQUEST = 50      # wbgetentities maximum for normal users
-OPENALEX_DOIS_PER_REQUEST = 50
 
 # Don't re-check an ORCID, a DOI mapping or a skipped candidate more often than
 # this, and don't generate a second edit for a paper within this window.
@@ -97,13 +92,10 @@ RECHECK_DAYS = 30
 # Strictness.
 REQUIRE_AUTHENTICATED_ORCID = False  # only use ORCIDs Crossref marks authenticated
 REQUIRE_ORDINAL = True               # the string must carry a series ordinal (P1545)
-USE_OPENALEX_VETO = True             # skip if OpenAlex shows a different ORCID there
 VERIFY_WITH_QLEVER = True            # step 2 reads papers and authors in bulk through a
                                      # QLever query service (step 3 always reads live
                                      # Wikidata before writing)
-USE_QLEVER_DEV = False               # query qlever.dev instead of Wikimedia's own QLever
-                                     # service (query-next / query-scholarly-next)
-ALLOW_DROPPED_SECOND_SURNAME = True  # "M. Husar" ~ "Mateo Husar Garcia"
+ALLOW_DROPPED_SECOND_SURNAME = True  # "J. Smith" ~ "John Smith Jones"
 REQUIRE_HUMAN = True                 # author item must be instance of human (Q5)
 
 # Output.
@@ -142,9 +134,7 @@ except ImportError:  # pragma: no cover
     sys.exit("This script needs the 'requests' package: pip install requests")
 
 CROSSREF_API = "https://api.crossref.org/works"
-OPENALEX_API = "https://api.openalex.org/works"
 WIKIDATA_API = "https://www.wikidata.org/w/api.php"
-QLEVER_API = "https://qlever.dev/api/wikidata"
 # Wikimedia's QLever service. Since the 2025 graph split, scholarly articles are
 # in their own graph; everything else (people, books, ...) is in "main".
 # https://www.wikidata.org/wiki/Wikidata:SPARQL_query_service/WDQS_graph_split
@@ -189,15 +179,15 @@ def ensure_dir(path):
 
 
 SETTING_NAMES = [
-    "CONTACT_EMAIL", "WIKIDATA_USERNAME", "CROSSREF_PLUS_TOKEN", "OPENALEX_API_KEY",
+    "CONTACT_EMAIL", "WIKIDATA_USERNAME", "CROSSREF_PLUS_TOKEN",
     "DB_PATH", "OUTPUT_DIR",
-    "CROSSREF_DELAY", "OPENALEX_DELAY", "WIKIDATA_DELAY", "WDQS_DELAY", "QLEVER_DELAY",
+    "CROSSREF_DELAY", "WIKIDATA_DELAY", "WDQS_DELAY",
     "WIKIDATA_MAXLAG", "HTTP_TIMEOUT", "HTTP_RETRIES", "RATE_LIMIT_RETRIES", "RECOVER_AFTER",
     "SAFETY_FACTOR",
     "CROSSREF_ORCIDS_PER_REQUEST", "CROSSREF_ROWS", "DUMP_WORKERS", "QLEVER_DOIS_PER_QUERY",
-    "WIKIDATA_IDS_PER_REQUEST", "OPENALEX_DOIS_PER_REQUEST",
-    "RECHECK_DAYS", "REQUIRE_AUTHENTICATED_ORCID", "REQUIRE_ORDINAL", "USE_OPENALEX_VETO",
-    "VERIFY_WITH_QLEVER", "USE_QLEVER_DEV",
+    "WIKIDATA_IDS_PER_REQUEST",
+    "RECHECK_DAYS", "REQUIRE_AUTHENTICATED_ORCID", "REQUIRE_ORDINAL",
+    "VERIFY_WITH_QLEVER",
     "ALLOW_DROPPED_SECOND_SURNAME", "REQUIRE_HUMAN",
     "MAX_PAPERS_PER_FILE", "EDIT_SUMMARY", "QS3_SWITCH_WORKAROUND",
 ]
@@ -1052,38 +1042,30 @@ def report_crossref_too_large(db):
 # Step 0: ORCID holders from QLever
 # ----------------------------------------------------------------------------
 
-def sparql_service():
-    """(log key, seconds between requests) of the query service in use."""
-    return ("qlever", QLEVER_DELAY) if USE_QLEVER_DEV else ("wdqs", WDQS_DELAY)
-
-
 def sparql_graphs(*order):
-    """The graphs to ask, in order. qlever.dev holds all of Wikidata in one
-    graph, so it is asked once (graph None)."""
-    return [None] if USE_QLEVER_DEV else list(order)
+    """The graphs to ask, in order."""
+    return list(order)
 
 
 def sparql_too_big(query):
     """True if the query is larger than Wikimedia's service accepts."""
-    if USE_QLEVER_DEV:
-        return False
     return len(requests.models.RequestEncodingMixin._encode_params({"query": query})) > WDQS_MAX_BODY
 
 
 def qlever_csv(http, query, stream_to=None, graph="main", append=False):
     """Rows of a SPARQL query as CSV, from Wikimedia's QLever service (graph
-    "main" or "scholarly") or from qlever.dev (USE_QLEVER_DEV; graph ignored).
+    "main" or "scholarly").
     With stream_to, the answer is saved to that file instead (appended with
     append=True)."""
-    key, delay = sparql_service()
-    url = QLEVER_API if USE_QLEVER_DEV else WDQS_API[graph or "main"]
+    key, delay = "wdqs", WDQS_DELAY
+    url = WDQS_API[graph or "main"]
     r = http.request(key, delay, "POST", url,
                      data={"query": query}, headers={"Accept": "text/csv"},
                      stream=stream_to is not None,
                      timeout=None if stream_to else HTTP_TIMEOUT)
     if stream_to is None:
         return list(csv.reader(io.StringIO(r.content.decode("utf-8"))))
-    where = "" if USE_QLEVER_DEV else f" ({graph or 'main'} graph)"
+    where = f" ({graph or 'main'} graph)"
     Http.say(f"[{key}] query answered{where}; downloading the results...")
     started = time.time()
     with open(stream_to, "ab" if append else "wb") as f:
@@ -1556,7 +1538,7 @@ def cmd_scan_dump(args, db=None):
 
 
 # ----------------------------------------------------------------------------
-# Step 2 helpers: QLever DOI lookup, Wikidata, OpenAlex
+# Step 2 helpers: QLever DOI lookup, Wikidata
 # ----------------------------------------------------------------------------
 
 def sparql_str(s):
@@ -1628,28 +1610,6 @@ def wd_get_entities(http, ids, props):
                 out[req] = e
     return out
 
-
-def openalex_authorships(http, dois):
-    """{UPPER_DOI: [orcid_or_None by position] | 'missing'}; raises on failure."""
-    out = {d: "missing" for d in dois}
-    for batch in chunks(dois, OPENALEX_DOIS_PER_REQUEST):
-        # '|' separates values in OpenAlex filters, so skip DOIs containing it
-        usable = [d for d in batch if "|" not in d and "," not in d]
-        if not usable:
-            continue
-        params = {"filter": "doi:" + "|".join(d.lower() for d in usable),
-                  "select": "doi,authorships,is_authors_truncated",
-                  "per_page": OPENALEX_DOIS_PER_REQUEST, "mailto": CONTACT_EMAIL}
-        if OPENALEX_API_KEY:
-            params["api_key"] = OPENALEX_API_KEY
-        r = http.request("openalex", OPENALEX_DELAY, "GET", OPENALEX_API, params=params)
-        for w in r.json().get("results", []):
-            d = (w.get("doi") or "").replace("https://doi.org/", "").upper()
-            if d in out:
-                out[d] = {"truncated": bool(w.get("is_authors_truncated")),
-                          "orcids": [norm_orcid((a.get("author") or {}).get("orcid"))
-                                     for a in w.get("authorships") or []]}
-    return out
 
 
 # ----------------------------------------------------------------------------
@@ -1793,7 +1753,7 @@ def _qlever_split(http, items, make_query, graph="main"):
             raise
         half = len(items) // 2
         why = "took too long" if isinstance(e, QueryTimedOut) else "was too large"
-        Http.say(f"[{sparql_service()[0]}] a query for {len(items):,} items {why}; "
+        Http.say(f"[wdqs] a query for {len(items):,} items {why}; "
                  f"asking for {half:,} and {len(items) - half:,} separately")
         return (_qlever_split(http, items[:half], make_query, graph)
                 + _qlever_split(http, items[half:], make_query, graph))
@@ -1944,19 +1904,6 @@ SELECT ?a ?kind ?v WHERE {
     return out
 
 
-def openalex_for(http, dois):
-    """openalex_authorships in requests of OPENALEX_DOIS_PER_REQUEST; a failed
-    request marks only its own DOIs as unavailable (None)."""
-    out = {}
-    for part in chunks(dois, OPENALEX_DOIS_PER_REQUEST):
-        check_stop()
-        try:
-            out.update(openalex_authorships(http, part))
-        except ServiceError as e:
-            sys.stderr.write(f"\n[openalex] {e}; affected papers stay pending\n")
-            out.update({d: None for d in part})
-    return out
-
 
 # ----------------------------------------------------------------------------
 # The checks (pure functions, no network); used by steps 2 and 3
@@ -1997,16 +1944,14 @@ def latin_labels(author):
     return sorted(v for v in vals if is_latin(v))
 
 
-def evaluate_paper(paper_qid, doi, paper, cands, authors, openalex):
+def evaluate_paper(paper_qid, doi, paper, cands, authors):
     """
     paper    : live Wikidata entity (dict)
     cands    : list of candidate dicts for this paper
     authors  : {qid: entity | 'missing' | ('redirect', ..)}
-    openalex : {'truncated': bool, 'orcids': [...]} | 'missing' | None (unavailable)
-               | 'skip' (don't consult OpenAlex; used when re-checking)
     Returns (decisions, matches). decisions is a list of
     (candidate_id, outcome, reason) with outcome one of verified (reason = the
-    string), already_linked, skipped, deferred. matches is a list of
+    string), already_linked, skipped. matches is a list of
     (candidate, string, P2093 statement) for the verified candidates.
     """
     decisions, matches = [], []
@@ -2135,16 +2080,6 @@ def evaluate_paper(paper_qid, doi, paper, cands, authors, openalex):
         similar = strings_like(both)
         if len(similar) != 1:
             decide(c, "skipped", "several_strings_match_this_person"); continue
-
-        if USE_OPENALEX_VETO and openalex != "skip":
-            if openalex is None:
-                decide(c, "deferred", "openalex_unavailable"); continue
-            if openalex != "missing":
-                oa = openalex["orcids"]
-                if pos <= len(oa) and oa[pos - 1] and oa[pos - 1] != orcid:
-                    decide(c, "skipped", "openalex_has_different_orcid_here"); continue
-                if orcid in oa and oa.index(orcid) + 1 != pos:
-                    decide(c, "skipped", "openalex_places_orcid_elsewhere"); continue
 
         if idx in used_statements:
             decide(c, "skipped", "string_claimed_by_two_candidates")
@@ -2372,7 +2307,7 @@ def _count(counts, outcome, reason):
     counts[k] = counts.get(k, 0) + 1
 
 
-def _record_paper(db, pqid, doi, p, cs, authors, openalex, counts, now, decisions=None):
+def _record_paper(db, pqid, doi, p, cs, authors, counts, now, decisions=None):
     """Store the decisions for one paper (inside the caller's transaction);
     `decisions` if already worked out. Returns 1 if the paper was checked, 0
     if its item is missing."""
@@ -2382,12 +2317,10 @@ def _record_paper(db, pqid, doi, p, cs, authors, openalex, counts, now, decision
             _count(counts, "skipped", "paper_item_missing_or_redirect")
         return 0
     if decisions is None:
-        decisions, _ = evaluate_paper(pqid, doi, p, cs, authors, openalex)
+        decisions, _ = evaluate_paper(pqid, doi, p, cs, authors)
     verified = []
     for cid, outcome, reason in decisions:
         _count(counts, outcome, reason)
-        if outcome == "deferred":
-            continue  # stays pending
         if outcome == "verified":
             _decide(db, cid, pqid, outcome, "", now, matched_string=reason)
             verified.append(next(c["author_qid"] for c in cs if c["id"] == cid))
@@ -2407,58 +2340,36 @@ def _verify_with_api(http, db, part, counts):
     papers = wd_get_entities(http, [k[0] for k, _ in part], "claims|info")
     author_ids = sorted({c["author_qid"] for _, cs in part for c in cs})
     authors = wd_get_entities(http, author_ids, "claims|labels")
-    oa = openalex_for(http, [k[1] for k, _ in part]) if USE_OPENALEX_VETO else {}
     now = iso(utcnow())
     done = 0
     with db:
         for (pqid, doi), cs in part:
             done += _record_paper(db, pqid, doi, papers.get(pqid), cs, authors,
-                                  oa.get(doi, "missing"), counts, now)
+                                  counts, now)
     return done
 
 
 def _verify_with_qlever(http, db, work, counts, note):
-    """Thousands of papers at once: papers and authors from QLever, then
-    OpenAlex only for papers where a candidate passed every other check (it
-    can only veto those)."""
+    """Thousands of papers at once: papers and authors from the query service."""
     note(f"reading {len(work):,} papers from the query service")
     papers = qlever_papers(http, [k[0] for k, _ in work])
     author_ids = sorted({c["author_qid"] for _, cs in work for c in cs})
     note(f"reading {len(author_ids):,} authors from the query service")
     authors = qlever_authors(http, author_ids)
     note(f"checking {len(work):,} papers")
-    # decisions without OpenAlex, by (paper, DOI): an item with two DOIs is
-    # in the work list twice, each time with its own candidates
-    first = {}
-    for (pqid, doi), cs in work:
-        p = papers.get(pqid)
-        if isinstance(p, dict):
-            first[pqid, doi] = evaluate_paper(pqid, doi, p, cs, authors, "skip")[0]
-    oa = {}
-    if USE_OPENALEX_VETO:
-        # candidates that reached the OpenAlex check: passed, or one of two
-        # claiming the same string (a veto on one can free the other)
-        need = [doi for (pqid, doi), _ in work
-                if any(o == "verified" or r == "string_claimed_by_two_candidates"
-                       for _, o, r in first.get((pqid, doi), ()))]
-        if need:
-            note(f"asking OpenAlex about {len(need):,} papers")
-            oa = openalex_for(http, need)
     now = iso(utcnow())
     done = 0
     with db:
+        # by (paper, DOI): an item with two DOIs is in the work list twice,
+        # each time with its own candidates
         for (pqid, doi), cs in work:
-            if doi in oa:      # checked again with OpenAlex's answer
-                done += _record_paper(db, pqid, doi, papers.get(pqid), cs, authors,
-                                      oa[doi], counts, now)
-            else:              # no candidate reaches the OpenAlex check
-                done += _record_paper(db, pqid, doi, papers.get(pqid), cs, authors,
-                                      "skip", counts, now, first.get((pqid, doi)))
+            done += _record_paper(db, pqid, doi, papers.get(pqid), cs, authors,
+                                  counts, now)
     return done
 
 
 def cmd_verify(args, http=None, db=None):
-    """Check pending candidates against QLever, Wikidata and OpenAlex.
+    """Check pending candidates against QLever and Wikidata.
     args.max_papers = 0 means no limit. Writes no commands.
     With VERIFY_WITH_QLEVER the papers and authors come from QLever in bulk,
     otherwise from the Wikidata API (50 at a time).
@@ -2481,7 +2392,7 @@ def cmd_verify(args, http=None, db=None):
             bulk_resolve_dois(http, db)
     use_ql = VERIFY_WITH_QLEVER
     log(f"{total_pending:,} DOIs are waiting. Papers and authors are read from "
-        + (("qlever.dev" if USE_QLEVER_DEV else "Wikimedia's query service (QLever)") + " in bulk."
+        + ("Wikimedia's query service (QLever) in bulk."
            if use_ql else "the Wikidata API."))
     # bar 1: this run (papers when the run is limited, otherwise every waiting
     # DOI); bar 2 (the window's overall bar): every candidate
@@ -2501,7 +2412,7 @@ def cmd_verify(args, http=None, db=None):
     def note(text=""):
         if by_papers and papers_done > prog.n:
             prog.update(papers_done - prog.n)
-        checked = sum(v for k, v in counts.items() if k != "deferred")   # deferred: still waiting
+        checked = sum(counts.values())
         if checked > overall.done:
             overall.add(checked - overall.done)
         prog.set_postfix(f"{papers_done:,} papers, {counts.get('verified', 0):,} verified"
@@ -2674,7 +2585,7 @@ def cmd_generate(args, http=None, db=None):
     args.check_only re-check and update the status only; write no file
 
     Every selected paper is re-read live from Wikidata and the checks are run
-    again (without OpenAlex, which was consulted when verifying). Matches whose
+    again. Matches whose
     author is now in P50 are marked 'applied' if they had been written before,
     'already_linked' otherwise; matches that no longer pass are skipped."""
     http, db = http or Http(), db or open_db()
@@ -2734,7 +2645,7 @@ def cmd_generate(args, http=None, db=None):
                                     "paper_item_missing_or_redirect", now)
                             _count(counts, "skipped", "paper_item_missing_or_redirect")
                         continue
-                    decisions, matches = evaluate_paper(pqid, doi, p, cs, authors, "skip")
+                    decisions, matches = evaluate_paper(pqid, doi, p, cs, authors)
                     by_id = {c["id"]: c for c in cs}
                     lines, written = [], []
                     if not check_only:
@@ -2964,7 +2875,7 @@ def cmd_longrun(args):
                 left = pending()
                 if left == 0 or n_papers == 0 or left >= pending_before:
                     log("Nothing left to verify right now"
-                        + (f" ({left} candidates wait for cooling or OpenAlex)." if left else "."))
+                        + (f" ({left} candidates wait for cooling)." if left else "."))
                     break
             if do_harvest and do_verify and n_orcids == 0:
                 if n_papers == 0 or pending() == 0:
@@ -3045,13 +2956,13 @@ def cmd_export_logs(args):
 
 def cmd_selftest(args):
     yes = [
-        ("Mateo Alexander Husar Garcia", "M.A.H. Garcia"),
-        ("Mateo Alexander Husar Garcia", "M. A. H. Garcia"),
-        ("Mateo Alexander Husar Garcia", "MAH Garcia"),
-        ("Mateo Alexander Husar Garcia", "M A H Garcia"),
-        ("Mateo Alexander Husar Garcia", "Mateo A. H. Garcia"),
-        ("Mateo Alexander Husar Garcia", "Mateo AH Garcia"),
-        ("Mateo Alexander Husar Garcia", "Garcia, Mateo A. H."),
+        ("John Alexander Smith Jones", "J.A.S. Jones"),
+        ("John Alexander Smith Jones", "J. A. S. Jones"),
+        ("John Alexander Smith Jones", "JAS Jones"),
+        ("John Alexander Smith Jones", "J A S Jones"),
+        ("John Alexander Smith Jones", "John A. S. Jones"),
+        ("John Alexander Smith Jones", "John AS Jones"),
+        ("John Alexander Smith Jones", "Jones, John A. S."),
         ("John Adams Smith", "Smith JA"),
         ("John Adams Smith", "Smith, J. A."),
         ("John Smith", "J. A. Smith"),
@@ -3061,7 +2972,7 @@ def cmd_selftest(args):
         ("Seán O'Brien", "S. OBrien"),
         ("Jürgen Groß", "J. Gross"),
         ("John Smith Jr.", "J. Smith"),
-        ("Mateo Husar Garcia", "M. Husar"),
+        ("John Smith Jones", "J. Smith"),
     ]
     no = [
         ("John Smith", "Jane Smith"),
@@ -3117,7 +3028,7 @@ def main(argv=None):
                    help="read a Crossref public data file (folder of .jsonl.gz files) "
                         "instead of asking the Crossref API; covers every ORCID at once")
     p = sub.add_parser("verify", aliases=["process"],
-                       help="step 2, verify candidates against QLever, Wikidata and OpenAlex "
+                       help="step 2, verify candidates against QLever and Wikidata "
                             "(writes no commands)")
     p.add_argument("--max-papers", type=int, default=0, help="0 = no limit")
     g = sub.add_parser("generate", aliases=["write"],
