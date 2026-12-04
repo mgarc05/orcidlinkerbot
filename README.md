@@ -4,7 +4,7 @@ item with `author (P50)`. This program finds the cases where the author's
 item can be identified with high confidence and writes QuickStatements
 commands that make the change. The script queries Crossref and Wikidata to achieve this goal.
 
-A more in-depth overview can be found in [DETAILS.md](DETAILS.md).
+A more in-depth overview can be found in [DETAILS.md](DETAILS.md). Created with Claude Opus paired with a lot of human intervention.
 
 ## The steps
 
@@ -21,4 +21,4 @@ is waiting for each step.
 
 ## QuickStatements
 
-The output has been written to work in QuickStatements 3. Currently, the `SWITCH_PROPERTY_AND_VALUE` command [does not work](https://github.com/wikimediabrasil/quickstatements3/issues/475) when a different value type is set, 
+The `SWITCH_PROPERTY_AND_VALUE` command in QuickStatements 3 [does not work](https://github.com/wikimediabrasil/quickstatements3/issues/475) when a different value type is set. Until this is patched, this script simply adds and removes statements.
